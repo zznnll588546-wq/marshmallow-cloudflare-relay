@@ -6,10 +6,9 @@
 
 可以。理想流程约 2–3 分钟：
 
-1. 手机打开棉花糖机 → 设置 → 后台任务中继 →「部署到 Cloudflare」
-2. 登录 Cloudflare，授权 GitHub（建议勾选 **All repositories**），点 Deploy，填写一串访问令牌（`ADMIN_TOKEN`）
-3. 部署成功后打开中继的 `/setup` 页，在页面内输入令牌并点「复制配置」
-4. 回到棉花糖机粘贴导入并测试
+1. 棉花糖机 → 设置 → 后台任务中继 →「生成并复制访问令牌」（App 自动生成，不用手编）
+2. 再点「部署到 Cloudflare」；若部署页没出现 `ADMIN_TOKEN`，到 Worker → Settings → Variables and Secrets 新建 Secret `ADMIN_TOKEN`，粘贴刚才复制的令牌
+3. 打开中继 `/setup`，粘贴同一令牌，复制配置回 App 导入并测试
 
 Cloudflare 授权页在手机浏览器里也能走完，但小屏会挤一些；**有电脑会更顺，不是必须。**
 
@@ -21,20 +20,7 @@ Cloudflare 授权页在手机浏览器里也能走完，但小屏会挤一些；
 https://deploy.workers.cloudflare.com/?url=https://github.com/zznnll588546-wq/marshmallow-cloudflare-relay
 ```
 
-部署时只会提示填写 `ADMIN_TOKEN`（访问令牌）。**不要**把模型 API Key 写进 Cloudflare Secret——App 会按当前 API 管理里的线路，把完整请求与上游配置加密成任务包后提交。
-
-### 若提示 Failed to get repository contents
-
-常见原因是 Cloudflare ↔ GitHub 授权不完整，而不是模板仓库私有：
-
-1. 打开 [GitHub → Settings → Applications → Cloudflare Workers](https://github.com/settings/installations)，把仓库访问改成 **All repositories**，或至少包含你准备新建的 fork。
-2. 先 [Fork 本仓库](https://github.com/zznnll588546-wq/marshmallow-cloudflare-relay/fork) 到自己的 GitHub，再用：
-
-```text
-https://deploy.workers.cloudflare.com/?url=https://github.com/<你的用户名>/marshmallow-cloudflare-relay
-```
-
-3. 仍失败时，用电脑命令行部署（见下方「本地开发 / 命令行部署」）。
+访问令牌请在棉花糖机内生成并复制。**不要**把模型 API Key 写进 Cloudflare Secret——App 会按当前 API 管理里的线路，把完整请求与上游配置加密成任务包后提交。
 
 ## 费用
 
@@ -47,19 +33,15 @@ https://deploy.workers.cloudflare.com/?url=https://github.com/<你的用户名>/
 
 政策与额度以 Cloudflare 当前说明为准。
 
-## 本地开发 / 命令行部署
+## 本地开发
 
 ```bash
-git clone https://github.com/zznnll588546-wq/marshmallow-cloudflare-relay.git
-cd marshmallow-cloudflare-relay
+cd services/cf-generation-relay
 npm i
 cp .dev.vars.example .dev.vars
 # 编辑 .dev.vars 填 ADMIN_TOKEN
-npx wrangler login
-npx wrangler d1 create marshmallow-relay-db
-# 把返回的 database_id 填进 wrangler.json
-npx wrangler queues create marshmallow-relay-jobs
-npm run deploy
+npx wrangler d1 migrations apply DB --local
+npm run dev
 ```
 
 ## 隐私要点
