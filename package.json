@@ -2,11 +2,11 @@
   "name": "marshmallow-cf-generation-relay",
   "version": "1.0.0",
   "private": true,
-  "description": "User-owned Cloudflare Workers generation relay for Marshmallow Machine",
+  "description": "User-owned Cloudflare Workers generation relay for 棉花糖机",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "npm run db:migrations:apply && wrangler deploy",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
     "db:migrations:apply": "wrangler d1 migrations apply DB --remote",
     "test": "node --test"
   },
@@ -14,26 +14,19 @@
     "wrangler": "^4.112.0"
   },
   "cloudflare": {
-    "label": "Marshmallow Generation Relay",
-    "products": [
-      "Workers",
-      "D1",
-      "Queues"
-    ],
-    "categories": [
-      "storage"
-    ],
-    "publish": true,
     "bindings": {
       "ADMIN_TOKEN": {
-        "description": "Relay access token. Generate a long random string (32+ chars). Paste the same token into Marshmallow Machine settings. Do **not** put model API keys here."
+        "description": "中继访问令牌。请用密码管理器生成至少 32 位随机字符串；部署后填到棉花糖机「后台任务中继」。**不要**把模型 API Key 写在这里——API Key 由 App 按当前聊天线路动态提交。"
       },
       "DB": {
-        "description": "Short-lived encrypted job store (D1). Request and result payloads expire by TTL."
+        "description": "短期任务库（D1）。请求正文与结果会按 TTL 自动删除。"
       },
       "JOB_QUEUE": {
-        "description": "Async execution queue. Jobs continue after the client disconnects."
+        "description": "异步执行队列。客户端断开后仍会继续调用上游模型。"
       }
     }
+  },
+  "dependencies": {
+    "@block65/webcrypto-web-push": "^1.0.2"
   }
 }

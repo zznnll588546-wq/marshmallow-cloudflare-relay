@@ -6,6 +6,14 @@
  * 因此 App 切换 API 线路时不必改 Worker Secret。
  */
 
+import {
+  chatIdFromTaskKey,
+  deletePushSubscription,
+  ensureVapidKeys,
+  notifyJobFinished,
+  savePushSubscription,
+} from './push.js';
+
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'expired']);
 
 export default {
@@ -50,8 +58,9 @@ async function handleFetch(request, env, ctx) {
     return json(200, {
       ok: true,
       kind: 'cloudflare-workers',
-      version: 1,
+      version: 2,
       supportsDynamicUpstream: true,
+      supportsPush: true,
       crypto: {
         v: 1,
         required: true,
@@ -88,9 +97,56 @@ async function handleFetch(request, env, ctx) {
     const rows = await env.DB.prepare(
       'SELECT task_key, task_type, revision, run_at, interval_ms, enabled, last_job_id, last_run_at, updated_at FROM schedules ORDER BY run_at ASC',
     ).all();
-    return json(200, {
-      schedules: (rows.results || []).map(publicSchedule),
-    }, cors);
+    const schedules = [];
+    for (const row of rows.results || []) {
+      let lastJobStatus = '';
+      if (row.last_job_id) {
+        const job = await env.DB.prepare(
+          'SELECT status FROM jobs WHERE id = ?',
+        ).bind(row.last_job_id).first();
+        lastJobStatus = String(job?.status || '');
+      }
+      schedules.push(publicSchedule(row, { lastJobStatus }));
+    }
+    return json(200, { schedules }, cors);
+  }
+
+  if (url.pathname === '/push/vapid-public-key' && request.method === 'GET') {
+    const vapid = await ensureVapidKeys(env);
+    return json(200, { publicKey: vapid.publicKey }, cors);
+  }
+  if (url.pathname === '/push/subscriptions' && request.method === 'POST') {
+    let body;
+    try {
+      body = await readJson(request, configNumber(env, 'MAX_BODY_BYTES', 64 * 1024));
+    } catch (error) {
+      return json(error.status || 400, {
+        error: { code: 'bad_request', message: error.message },
+      }, cors);
+    }
+    if (
+      typeof body?.endpoint !== 'string'
+      || typeof body?.keys?.p256dh !== 'string'
+      || typeof body?.keys?.auth !== 'string'
+    ) {
+      return json(400, {
+        error: { code: 'invalid_subscription', message: 'Invalid push subscription' },
+      }, cors);
+    }
+    await savePushSubscription(env, body);
+    return json(201, { ok: true }, cors);
+  }
+  if (url.pathname === '/push/subscriptions' && request.method === 'DELETE') {
+    let body;
+    try {
+      body = await readJson(request, configNumber(env, 'MAX_BODY_BYTES', 64 * 1024));
+    } catch (error) {
+      return json(error.status || 400, {
+        error: { code: 'bad_request', message: error.message },
+      }, cors);
+    }
+    await deletePushSubscription(env, body?.endpoint);
+    return json(200, { ok: true }, cors);
   }
 
   const scheduleMatch = url.pathname.match(/^\/schedules\/([^/]+)$/);
@@ -357,7 +413,7 @@ async function getPublicJob(env, id) {
   return publicJob(row);
 }
 
-function publicSchedule(row) {
+function publicSchedule(row, extras = {}) {
   return {
     taskKey: row.task_key,
     taskType: row.task_type,
@@ -366,8 +422,10 @@ function publicSchedule(row) {
     intervalMs: row.interval_ms == null ? null : Number(row.interval_ms),
     enabled: Number(row.enabled) === 1,
     lastJobId: row.last_job_id || '',
+    lastJobStatus: String(extras.lastJobStatus || ''),
     lastRunAt: row.last_run_at ? new Date(row.last_run_at).toISOString() : null,
     updatedAt: new Date(row.updated_at).toISOString(),
+    chatId: chatIdFromTaskKey(row.task_key),
   };
 }
 
@@ -825,9 +883,10 @@ async function advanceRecurringScheduleContext(env, jobRow, result) {
 async function finishJob(env, id, status, { resultEnvelope = null, error = null } = {}) {
   const now = Date.now();
   const row = await env.DB.prepare(
-    'SELECT result_ttl_seconds FROM jobs WHERE id = ?',
+    'SELECT * FROM jobs WHERE id = ?',
   ).bind(id).first();
-  const resultTtl = Number(row?.result_ttl_seconds || 3600);
+  if (!row) return;
+  const resultTtl = Number(row.result_ttl_seconds || 3600);
   const errorEnvelope = error
     ? await encryptEnvelope(error, env, 'error', id)
     : null;
@@ -850,6 +909,8 @@ async function finishJob(env, id, status, { resultEnvelope = null, error = null 
     now + resultTtl * 1000,
     id,
   ).run();
+  // 任务结束后主动 Web Push；App 被杀时 PWA/浏览器仍可能收到，点开后再对账落库。
+  await notifyJobFinished(env, row, status).catch(() => {});
 }
 
 async function cleanupExpired(env) {

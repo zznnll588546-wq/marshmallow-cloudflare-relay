@@ -44,6 +44,20 @@ npx wrangler d1 migrations apply DB --local
 npm run dev
 ```
 
+## 完成通知（Web Push）
+
+部署并跑完最新 D1 迁移后，中继会自动在 D1 生成 VAPID 密钥（也可手动配置 `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`）。
+
+在棉花糖机 → 后台任务中继 →「开启完成通知」后，定时任务成功/失败时 Worker 会主动推送；点击通知打开 App 并对账落库。  
+**说明**：浏览器 / 主屏幕 PWA 可用；Android 原生 APK 被系统杀掉后通常收不到 Web Push，需要后续接 FCM 一类系统通道。
+
+已部署用户请在本目录执行：
+
+```bash
+npx wrangler d1 migrations apply DB --remote
+npx wrangler deploy
+```
+
 ## 隐私要点
 
 - 中继部署在用户自己的 Cloudflare 账号
