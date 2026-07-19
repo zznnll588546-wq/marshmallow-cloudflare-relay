@@ -1,0 +1,39 @@
+{
+  "name": "marshmallow-cf-generation-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "User-owned Cloudflare Workers generation relay for Marshmallow Machine",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "npm run db:migrations:apply && wrangler deploy",
+    "db:migrations:apply": "wrangler d1 migrations apply DB --remote",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "wrangler": "^4.112.0"
+  },
+  "cloudflare": {
+    "label": "Marshmallow Generation Relay",
+    "products": [
+      "Workers",
+      "D1",
+      "Queues"
+    ],
+    "categories": [
+      "storage"
+    ],
+    "publish": true,
+    "bindings": {
+      "ADMIN_TOKEN": {
+        "description": "Relay access token. Generate a long random string (32+ chars). Paste the same token into Marshmallow Machine settings. Do **not** put model API keys here."
+      },
+      "DB": {
+        "description": "Short-lived encrypted job store (D1). Request and result payloads expire by TTL."
+      },
+      "JOB_QUEUE": {
+        "description": "Async execution queue. Jobs continue after the client disconnects."
+      }
+    }
+  }
+}
