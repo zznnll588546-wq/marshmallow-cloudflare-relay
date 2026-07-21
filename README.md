@@ -8,9 +8,11 @@
 
 1. 棉花糖机 → 设置 → 后台任务中继 →「生成并复制访问令牌」（App 自动生成，不用手编）
 2. 再点「部署到 Cloudflare」；若部署页没出现 `ADMIN_TOKEN`，到 Worker → Settings → Variables and Secrets 新建 Secret `ADMIN_TOKEN`，粘贴刚才复制的令牌
-3. 打开中继 `/setup`，粘贴同一令牌，复制配置回 App 导入并测试
+3. 打开中继 `/setup`，粘贴同一令牌，复制配置回 App 导入并测试（测试会做加密往返自检；改过 `ADMIN_TOKEN` 后必须与 App 里保持同一串）
 
 Cloudflare 授权页在手机浏览器里也能走完，但小屏会挤一些；**有电脑会更顺，不是必须。**
+
+已部署用户若要启用加密自检接口：把本仓库最新代码重新 Deploy 一次即可（`POST /crypto-check`）。
 
 ## 一键部署
 

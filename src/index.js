@@ -58,9 +58,10 @@ async function handleFetch(request, env, ctx) {
     return json(200, {
       ok: true,
       kind: 'cloudflare-workers',
-      version: 2,
+      version: 3,
       supportsDynamicUpstream: true,
       supportsPush: true,
+      supportsCryptoCheck: true,
       crypto: {
         v: 1,
         required: true,
@@ -83,6 +84,10 @@ async function handleFetch(request, env, ctx) {
 
   if (!authorize(request, env)) {
     return json(401, { error: { code: 'unauthorized', message: 'Invalid token' } }, cors);
+  }
+
+  if (url.pathname === '/crypto-check' && request.method === 'POST') {
+    return cryptoCheck(request, env, cors);
   }
 
   if (url.pathname === '/jobs' && request.method === 'POST') {
@@ -209,6 +214,44 @@ function authorize(request, env) {
   const header = request.headers.get('authorization') || '';
   if (!header.startsWith('Bearer ')) return false;
   return timingSafeEqual(header.slice(7), expected);
+}
+
+/** App「测试连接」用的加密往返：验证 ADMIN_TOKEN 与信封加解密是否一致。 */
+async function cryptoCheck(request, env, cors) {
+  let body;
+  try {
+    body = await readJson(request, 64 * 1024);
+  } catch (error) {
+    return json(error.status || 400, {
+      error: { code: 'bad_request', message: error.message },
+    }, cors);
+  }
+  const binding = String(body?.binding || body?.nonce || '').trim();
+  if (!binding || !body?.envelope) {
+    return json(400, {
+      error: { code: 'bad_request', message: 'crypto-check requires envelope and binding' },
+    }, cors);
+  }
+  let payload;
+  try {
+    payload = await decryptEnvelope(body.envelope, env, 'crypto-check', binding);
+  } catch (_) {
+    return json(400, {
+      error: {
+        code: 'crypto_mismatch',
+        message: 'Encrypted payload could not be opened with ADMIN_TOKEN',
+      },
+    }, cors);
+  }
+  const ping = String(payload?.ping || '');
+  const reply = {
+    ok: true,
+    pong: ping,
+    nonce: binding,
+    serverAt: Date.now(),
+  };
+  const envelope = await encryptEnvelope(reply, env, 'crypto-check-result', binding);
+  return json(200, { ok: true, envelope }, cors);
 }
 
 function timingSafeEqual(a, b) {
